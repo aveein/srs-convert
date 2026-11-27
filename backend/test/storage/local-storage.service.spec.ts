@@ -1,4 +1,12 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -105,5 +113,22 @@ describe('LocalStorageService', () => {
     await expect(linkedStorage.saveFile('file.txt', Buffer.from('x'))).rejects.toThrow(
       'Storage root must be a real directory',
     );
+  });
+
+  it('cleans only temporary files older than the requested cutoff', async () => {
+    const cutoff = new Date(Date.now() - 60_000);
+    await storage.saveFile('documents/old.tmp', Buffer.from('old'));
+    await utimes(
+      join(storageRoot, 'documents/old.tmp'),
+      new Date(cutoff.getTime() - 1_000),
+      new Date(cutoff.getTime() - 1_000),
+    );
+    await storage.saveFile('documents/recent.tmp', Buffer.from('recent'));
+    await storage.saveFile('documents/keep.txt', Buffer.from('keep'));
+
+    expect(await storage.cleanupTemporaryFiles(cutoff)).toBe(1);
+    expect(await storage.fileExists('documents/old.tmp')).toBe(false);
+    expect(await storage.fileExists('documents/recent.tmp')).toBe(true);
+    expect(await storage.fileExists('documents/keep.txt')).toBe(true);
   });
 });

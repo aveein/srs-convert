@@ -6,6 +6,7 @@ import {
   lstat,
   mkdir,
   open,
+  readdir,
   realpath,
   rename,
   unlink,
@@ -132,6 +133,49 @@ export class LocalStorageService implements StorageService {
   async getFileStream(key: string): Promise<Readable> {
     const handle = await this.openFile(key);
     return handle.createReadStream({ autoClose: true });
+  }
+
+  async cleanupTemporaryFiles(
+    olderThan: Date,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    if (!Number.isFinite(olderThan.getTime())) {
+      throw new Error('Temporary file cutoff must be a valid date');
+    }
+
+    const root = await this.getRoot();
+    let deleted = 0;
+    const visit = async (directory: string): Promise<void> => {
+      await this.assertDirectory(directory, 'temporary file cleanup');
+      const entries = await readdir(directory, { withFileTypes: true });
+      for (const entry of entries) {
+        if (signal?.aborted) {
+          throw signal.reason ?? new Error('Temporary file cleanup was cancelled');
+        }
+
+        const path = join(directory, entry.name);
+        const stat = await this.lstatIfExists(path);
+        if (!stat) {
+          continue;
+        }
+        if (stat.isSymbolicLink()) {
+          throw new Error('Storage path contains a symbolic link');
+        }
+        if (stat.isDirectory()) {
+          await visit(path);
+        } else if (
+          stat.isFile() &&
+          entry.name.endsWith('.tmp') &&
+          stat.mtime < olderThan
+        ) {
+          await unlink(path);
+          deleted += 1;
+        }
+      }
+    };
+
+    await visit(root);
+    return deleted;
   }
 
   private async openFile(key: string) {

@@ -31,6 +31,27 @@ STEP 0 COMPLETE
   `npm test` (12 unit tests and 1 e2e test), `npm run lint`, Compose config,
   Prisma validation, and migration status.
 
+## Phase 3 — complete
+
+- Implemented the MySQL queue with deterministic fallback idempotency keys,
+  `delayMs`, transactional `SELECT ... FOR UPDATE SKIP LOCKED` claims, leases,
+  heartbeats, progress, cancellation, retry-after/backoff, maximum attempts,
+  and expired-lease recovery.
+- Added a durable settlement outbox so terminal completion/failure callbacks
+  are retried after a worker crash. Verified a callback can enqueue and finish
+  the next stage.
+- Added optional BullMQ dispatch with a MySQL dispatch outbox, worker polling,
+  graceful shutdown, and `FILE_CLEANUP`. Redis remains disabled by default.
+- Verified MySQL 8.4 migrations and queue integration tests, including
+  concurrent claims, retry exhaustion, cancellation, crash recovery, and
+  settlement delivery. Project: `agent-a-phase3`; MySQL host port: `13306`.
+- Verified BullMQ dispatch with Redis 7. Redis host port `16379` was used
+  because `6379` was already occupied; Redis was stopped after validation.
+- `npm run build`, `./node_modules/.bin/tsc --noEmit -p backend/tsconfig.json`,
+  `npm test`, `npm run lint`, and Compose configuration validation passed.
+- All Coda access remains outside Agent A's queue. No live Coda or MCP calls
+  were made by Agent A.
+
 ## Agent B requests checked after Phase 2
 
 At session start `docs/status/agent-b.md` did not exist. It became available
@@ -92,8 +113,22 @@ Read `docs/coda-capabilities.md` in full before finishing Step 0. No
     requirements without probing a route that has no documented anonymous
     access.
 
-The REST/MCP capability comparison remains **NOT VERIFIED**; no live Coda
-credentials or document were provided.
+Agent B's updated findings report a partial comparison: REST HTML export
+preserved images, links, and bold in a 2-page test, while REST line content
+omitted them. The 30-request weekly MCP quota on the tested account is
+exhausted. Broad content completeness remains **NOT VERIFIED**; Agent A made
+no live Coda or MCP calls.
+
+## Latest Agent B requests checked after Phase 3
+
+1. **Accepted — quota handling.** The Phase 3 worker makes no Coda calls and
+   does not automatically retry Coda connection/access checks. API error
+   mapping and user-facing quota warnings are scheduled for the API/UI phases,
+   before those flows are available.
+2. **Done — README token guidance.** It says page export uses `POST` only to
+   start the export, a read-only token was not tested, and read-only access
+   must not be assumed sufficient. The UI must repeat this guidance when
+   connection screens are implemented.
 
 ## Step 0 implementation
 
@@ -113,4 +148,6 @@ credentials or document were provided.
 
 ## Requests for the other agent
 
-None currently.
+API/UI `QUOTA_EXCEEDED` handling and connection-check warnings are tracked for
+the next API/UI phases; no automatic MCP checks or polling are introduced
+before then.

@@ -27,8 +27,14 @@ services:
       DATABASE_URL: mysql://${MYSQL_USER:-coda_user}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-coda_pdf_a}
       STORAGE_DRIVER: local
       STORAGE_ROOT: /app/storage
-      QUEUE_DRIVER: database
-      REDIS_ENABLED: "false"
+      QUEUE_DRIVER: ${QUEUE_DRIVER:-database}
+      REDIS_ENABLED: ${REDIS_ENABLED:-false}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      QUEUE_MAX_ATTEMPTS: ${QUEUE_MAX_ATTEMPTS:-5}
+      QUEUE_RETRY_BASE_MS: ${QUEUE_RETRY_BASE_MS:-1000}
+      QUEUE_RETRY_MAX_MS: ${QUEUE_RETRY_MAX_MS:-300000}
       CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?Set CREDENTIALS_ENCRYPTION_KEY in .env}
       CODA_API_URL: ${CODA_API_URL:-https://docs.superhuman.com/apis/v1}
       CODA_MCP_URL: ${CODA_MCP_URL:-https://docs.superhuman.com/apis/mcp}
@@ -63,8 +69,18 @@ services:
       DATABASE_URL: mysql://${MYSQL_USER:-coda_user}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-coda_pdf_a}
       STORAGE_DRIVER: local
       STORAGE_ROOT: /app/storage
-      QUEUE_DRIVER: database
-      REDIS_ENABLED: "false"
+      QUEUE_DRIVER: ${QUEUE_DRIVER:-database}
+      REDIS_ENABLED: ${REDIS_ENABLED:-false}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      QUEUE_CONCURRENCY: ${QUEUE_CONCURRENCY:-4}
+      QUEUE_LEASE_MS: ${QUEUE_LEASE_MS:-30000}
+      QUEUE_MAX_ATTEMPTS: ${QUEUE_MAX_ATTEMPTS:-5}
+      QUEUE_RETRY_BASE_MS: ${QUEUE_RETRY_BASE_MS:-1000}
+      QUEUE_RETRY_MAX_MS: ${QUEUE_RETRY_MAX_MS:-300000}
+      QUEUE_POLL_INTERVAL_MS: ${QUEUE_POLL_INTERVAL_MS:-500}
+      WORKER_SHUTDOWN_TIMEOUT_MS: ${WORKER_SHUTDOWN_TIMEOUT_MS:-25000}
       CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?Set CREDENTIALS_ENCRYPTION_KEY in .env}
       CODA_API_URL: ${CODA_API_URL:-https://docs.superhuman.com/apis/v1}
       CODA_MCP_URL: ${CODA_MCP_URL:-https://docs.superhuman.com/apis/mcp}
@@ -93,6 +109,13 @@ services:
     profiles:
       - redis
     restart: unless-stopped
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   mysql_data:

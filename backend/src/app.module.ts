@@ -5,12 +5,14 @@ import { StorageModule } from './storage/storage.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { CredentialsModule } from './security/credentials.module.js';
+import { QueueModule } from './queue/queue.module.js';
 
 @Module({
   imports: [
     PrismaModule,
     StorageModule,
     CredentialsModule,
+    QueueModule,
     ConversionModule.register(),
   ],
   controllers: [AppController],
