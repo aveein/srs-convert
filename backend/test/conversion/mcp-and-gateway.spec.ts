@@ -19,7 +19,8 @@ function session(tools = compatibleTools()) {
     listTools: async () => ({ tools }),
     callTool: async ({ name }) => {
       called.push(name);
-      return { content: [{ type: 'text', text: '{"name":"Test User"}' }] };
+      // Same envelope as the live server, with made-up values.
+      return { content: [{ type: 'text', text: '{"toolName":"whoami","result":{"name":"Test User"}}' }] };
     },
     close: async () => void (state.closed = true),
   };
@@ -36,6 +37,21 @@ describe('CodaMcpClient', () => {
       expect(fake.called).toEqual([]);
     },
   );
+
+  it('reports the weekly quota once, without retrying or repeating server text', async () => {
+    const fake = session();
+    let calls = 0;
+    fake.value.callTool = async () => {
+      calls += 1;
+      const text = "You've reached your weekly limit of 30 MCP requests. https://example.test/private";
+      return { isError: true, content: [{ type: 'text', text }] };
+    };
+    const client = await CodaMcpClient.create(fake.value);
+    const error = await client.call('whoami', {}).catch((e: unknown) => e as Error);
+    expect(error).toMatchObject({ code: 'QUOTA_EXCEEDED', retryable: false });
+    expect(String(error)).not.toContain('example.test');
+    expect(calls).toBe(1);
+  });
 
   it('fails and closes when a required tool is missing or changed', async () => {
     const tools = compatibleTools().filter((tool) => tool.name !== 'content_read');

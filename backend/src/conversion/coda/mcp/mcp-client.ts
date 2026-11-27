@@ -103,7 +103,15 @@ export class CodaMcpClient {
           throw toCodaError(error);
         }
         if (result.isError) {
-          // How MCP tool errors are classified is not documented.
+          const limit = weeklyRequestLimit(result);
+          if (limit !== undefined) {
+            // Not retryable: backoff cannot outlast a weekly quota.
+            throw new CodaError(
+              'QUOTA_EXCEEDED',
+              `Coda's weekly limit of ${limit} MCP requests has been reached for this account.`,
+            );
+          }
+          // Other MCP tool errors have no documented classification.
           throw new CodaError('BAD_RESPONSE', `The Coda MCP tool "${name}" reported an error.`);
         }
         return result;
@@ -117,6 +125,12 @@ export class CodaMcpClient {
   }
 }
 
+/** Matches the quota message observed on 2026-11-27. Only the number is kept. */
+function weeklyRequestLimit(result: McpToolResult): number | undefined {
+  const match = /weekly limit of (\d+) MCP requests/i.exec(JSON.stringify(result.content ?? ''));
+  return match ? Number(match[1]) : undefined;
+}
+
 /** Reads a JSON object result. Returns undefined rather than guessing. */
 export function readJsonResult(result: McpToolResult): Record<string, unknown> | undefined {
   const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -127,7 +141,9 @@ export function readJsonResult(result: McpToolResult): Record<string, unknown> |
     if (!isObject(part) || part.type !== 'text' || typeof part.text !== 'string') continue;
     try {
       const parsed: unknown = JSON.parse(part.text);
-      if (isObject(parsed)) return parsed;
+      if (!isObject(parsed)) continue;
+      // The live server wraps results as { toolName, result }.
+      return typeof parsed.toolName === 'string' && isObject(parsed.result) ? parsed.result : parsed;
     } catch {
       continue;
     }

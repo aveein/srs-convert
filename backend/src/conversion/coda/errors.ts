@@ -5,6 +5,7 @@ export type CodaErrorCode =
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'RATE_LIMITED'
+  | 'QUOTA_EXCEEDED'
   | 'UNAVAILABLE'
   | 'BAD_RESPONSE'
   | 'INCOMPATIBLE_TOOLS'

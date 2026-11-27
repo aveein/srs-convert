@@ -1,8 +1,42 @@
 # Coda (Superhuman Docs) capabilities
 
-Researched by Agent B on 2026-11-27. Nothing here has been tested with a real token or document.
+Researched by Agent B on 2026-11-27. **Read "Live test results" first.** Sections after it were written from documentation before testing; where they differ, the live results are correct.
 
-**Status of the REST/MCP comparison required by `prompt.md` 3.4: NOT VERIFIED.**
+**Status of the REST/MCP comparison required by `prompt.md` 3.4: PARTLY VERIFIED** (see below).
+
+## Live test results (2026-11-27, one real document, one token)
+
+The token works for both REST and MCP. All calls were reads. No REST export was started.
+
+### Blocker: MCP quota
+On this account MCP stopped with a tool error: weekly limit of **30 MCP requests**. The message offers unlimited access through the Doc Maker upgrade (not tested). Which requests count is unknown. Reading each page needs at least one `content_read` call, so a 200-page document cannot be extracted through MCP within this limit.
+
+### Verified
+| Subject | Result |
+|---|---|
+| Document | 200 pages, all `canvas`; 57 effectively hidden; 14 top-level; 16 tables |
+| Page order | REST list order equals a pre-order walk of its `parent`/`children` tree. Titles are in the same order in MCP |
+| Page IDs | REST `canvas-X` equals the last part of MCP `canvasUri`, for all 200. MCP `pageUri` (`pages/section-Y`) can use a different suffix and is relative: prefix `coda://docs/{docId}/` |
+| MCP outline | The top-level `pages` list holds all 200 pages; `childPageOutlines` repeats children, so do not count both. Paginates with `pagination.hasMore` |
+| MCP results | JSON in a text part, wrapped as `{ toolName, result }`. No `structuredContent` |
+| `content_read` | `content` is `<block id="cl-...">markdown</block>` items. Also `totalBlocks`, `hasMore`, `tables`, `formulas`, `controls`. Block IDs equal REST line IDs |
+| Empty lines | MCP leaves them out but counts them in `totalBlocks`. All 23 REST lines missing from MCP were empty |
+| REST line content | Read all 200 pages (2,955 lines) without errors. Styles seen: `paragraph`, `numberedList`, `h2`, `h3` |
+| REST tables | All 16 tables read; 222 rows, equal to the sum of `rowCount`. Column types: 52 text, 2 number, 2 select, 1 date, 1 canvas (empty in all 10 rows). No image or attachment columns seen |
+
+### REST line content compared with MCP (21 pages)
+| Feature | In MCP | Kept by REST line content |
+|---|---|---|
+| Images | 18 lines | 0: each is an empty line |
+| Links with a URL | 57 lines | 0 URLs kept |
+| Bold | 34 lines | 0 markers kept |
+
+REST line content is therefore **unsuitable** as the body source. The MCP sample also had ordered lists with indentation, headings, strikethrough, and images hosted on `codahosted.io` (mostly named `.png`).
+
+`content_read` `tables` entries give `tableUri`, page, columns, views and row count. Whether they show a table's position within the text is not verified.
+
+### Still NOT VERIFIED
+MCP content for the other 179 pages; colors, highlights, checklists, code, quotes, callouts, dividers, embeds and attachments; whether image URLs need authentication or expire; REST HTML/Markdown export (content, permissions, limits).
 
 ## Sources and confidence
 

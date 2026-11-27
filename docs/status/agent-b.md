@@ -20,12 +20,15 @@ Remaining:
 
 Limits of what works now:
 
-- **NOT VERIFIED against real Coda.** No token or document has been used. Test
-  responses are made up from the documentation.
+- Live check on 2026-11-27: URL parsing, REST and MCP connection and access
+  checks, REST metadata, and MCP tool compatibility passed on one document.
+  Unit test data is still made up.
+- **Blocker:** this account allows 30 MCP requests per week, now used up. MCP
+  cannot extract 200 pages on this plan. See `docs/coda-capabilities.md`.
+- REST line content drops images, link URLs and bold, so page bodies need REST
+  export (untested) or MCP with a higher quota.
 - `getDocumentMetadata` works with REST only. With an MCP token it returns a
   `NOT_SUPPORTED` error, because the response format is unknown.
-- `testConnection` over MCP returns `accountName` only if `whoami` returns JSON
-  with a `name` field.
 
 ## Using the gateway
 
@@ -58,3 +61,6 @@ reports one error in an Agent A file (request 1). It predates Agent B's code.
    `https://docs.superhuman.com/apis/v1`) and `CODA_MCP_URL` (default
    `https://docs.superhuman.com/apis/mcp`, unconfirmed) to `.env.example` and
    Compose. Both must be https.
+6. **UI and API:** handle `CodaError` code `QUOTA_EXCEEDED` (weekly MCP limit;
+   do not retry the job automatically). Warn that MCP connection and access
+   checks may use quota, so do not run them automatically or poll with them.
