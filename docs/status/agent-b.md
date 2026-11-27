@@ -63,6 +63,24 @@ Phase 5 limitations:
   font (for example CJK) are NOT VERIFIED.
 - Nothing above was tested with a real Coda document or token.
 
+## Markdown export (2026-11-27)
+
+`GET /api/documents/:id/export/markdown?level=0|1` returns a ZIP built from
+content already extracted (`backend/src/conversion/markdown/`). Level 0: one
+file per top-level page with its subpages as nested sections; level 1: one
+file per second-level page. The ZIP has `index.md`, `NN-<slug>.md` modules,
+and the referenced `images/` and `attachments/`. Coda links to pages of the
+same document are rewritten to `file.md#anchor` (GitHub anchor rules). It
+runs in the request because it only reads MySQL and storage (about 0.5 s for
+the 200-page ECC SRS document); it returns 409 until every page is extracted.
+The ZIP writer is built in (`zip.ts`, no ZIP64: under 4 GiB and 65,535 files).
+
+Verified on the real ECC SRS document: level 0 gives 14 module files, level 1
+gives 19; 167 of 167 images included and referenced; all 348 internal links
+resolve to existing files and headings; CRCs check. Five links stay as Coda
+URLs because their targets are not pages of this document. Raw HTML of
+unsupported blocks is never copied, only its text.
+
 ## Phase 4 update (2026-11-27)
 
 REST discovery, page, table, image and attachment handlers are now registered

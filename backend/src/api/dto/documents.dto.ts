@@ -48,3 +48,17 @@ export class DocumentListQueryDto {
   @MaxLength(191)
   cursor?: string;
 }
+
+export class MarkdownExportQueryDto {
+  @ApiPropertyOptional({
+    enum: [0, 1],
+    default: 0,
+    description: '0: one file per top-level page with its subpages. 1: one file per second-level page.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1)
+  level: 0 | 1 = 0;
+}

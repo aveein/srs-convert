@@ -4,8 +4,8 @@ import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ExportHistory, ExportSettingsForm, useExports } from "@/components/exports";
-import { Alert, Badge, Button, Card, CardBody, CardHeader, Input, Progress, Spinner, Stat, statusTone } from "@/components/ui";
-import { errorMessage, post, useApi } from "@/lib/api";
+import { Alert, Badge, Button, Card, CardBody, CardHeader, Field, Input, Progress, Select, Spinner, Stat, statusTone } from "@/components/ui";
+import { downloadFile, errorMessage, post, useApi } from "@/lib/api";
 import { formatDate, formatDuration, label, percent } from "@/lib/format";
 import type { Inventory, InventoryPage } from "@/lib/types";
 
@@ -237,6 +237,56 @@ function TablesCard({ inventory }: { inventory: Inventory }) {
   );
 }
 
+function MarkdownExportCard({ documentId, title, pages, disabled }: { documentId: string; title: string; pages: InventoryPage[]; disabled?: string }) {
+  const [level, setLevel] = useState<"0" | "1">("0");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const topLevel = pages.filter((p) => !p.parentPageId).length;
+  const ids = new Set(pages.filter((p) => !p.parentPageId).map((p) => p.id));
+  const secondLevel = pages.filter((p) => p.parentPageId && ids.has(p.parentPageId)).length;
+  const files = level === "0" ? topLevel : topLevel + secondLevel;
+
+  async function download() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await downloadFile(`/documents/${documentId}/export/markdown?level=${level}`, `${title}-markdown.zip`);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Markdown export"
+        description="A ZIP with one Markdown file per module, an index, and the images and attachments they use."
+      />
+      <CardBody>
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="min-w-64">
+            <Field label="One file per" hint={`About ${files} Markdown files.`}>
+              <Select value={level} onChange={(e) => setLevel(e.target.value as "0" | "1")}>
+                <option value="0">Top-level page, with its subpages</option>
+                <option value="1">Second-level page, with its subpages</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="pb-6">
+            <Button onClick={download} disabled={busy || Boolean(disabled)}>
+              {busy ? "Preparing…" : "Download Markdown (.zip)"}
+            </Button>
+          </div>
+        </div>
+        {disabled ? <Alert tone="warning">{disabled}</Alert> : null}
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+      </CardBody>
+    </Card>
+  );
+}
+
 export function DocumentView() {
   const { id } = useParams<{ id: string }>();
   const inventory = useApi<Inventory>(`/documents/${id}/inventory`, inventoryPoll);
@@ -344,6 +394,13 @@ export function DocumentView() {
           />
           <ExportHistory jobs={exports.items} loading={exports.loading} error={exports.error} onChanged={exports.reload} />
         </div>
+
+        <MarkdownExportCard
+          documentId={id}
+          title={document.title}
+          pages={data.pages}
+          disabled={running ? "Wait for processing to finish." : !extracted || unextracted ? "Extract every page first." : undefined}
+        />
 
         <PageTree pages={data.pages} />
         <TablesCard inventory={data} />

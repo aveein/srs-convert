@@ -15,6 +15,10 @@ import type {
   CodaGateway,
 } from '../contracts/coda.js';
 import { JOB_HANDLER_REGISTRY } from '../contracts/jobs.js';
+import { STORAGE_SERVICE } from '../contracts/storage.js';
+import type { StorageService } from '../contracts/storage.js';
+import { createMarkdownExport, MarkdownExportError } from '../conversion/markdown/export.js';
+import type { ModuleLevel } from '../conversion/markdown/export.js';
 import type { JobHandlerRegistry } from '../contracts/jobs.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { DatabaseQueueService } from '../queue/database-queue.service.js';
@@ -35,7 +39,25 @@ export class DocumentsService {
     @Optional()
     @Inject(JOB_HANDLER_REGISTRY)
     private readonly handlers?: JobHandlerRegistry,
+    @Optional()
+    @Inject(STORAGE_SERVICE)
+    private readonly storage?: StorageService,
   ) {}
+
+  /** Checks ownership and extraction, then returns an exporter to stream. */
+  async prepareMarkdownExport(user: AuthenticatedUser, documentId: string, level: ModuleLevel) {
+    await this.get(user, documentId);
+    if (!this.storage) throw new ServiceUnavailableException('File storage is unavailable');
+    try {
+      return await createMarkdownExport(this.prisma, this.storage, documentId, level);
+    } catch (error) {
+      if (error instanceof MarkdownExportError) {
+        if (error.reason === 'NOT_FOUND') throw new NotFoundException(error.message);
+        throw new ConflictException({ code: 'EXTRACTION_INCOMPLETE', message: error.message });
+      }
+      throw error;
+    }
+  }
 
   async importDocument(user: AuthenticatedUser, input: ImportDocumentDto) {
     this.requireHandler('DOCUMENT_DISCOVERY');
