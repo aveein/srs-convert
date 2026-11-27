@@ -28,8 +28,9 @@ export function secureEndpoint(value: string, name: string): URL {
 }
 
 /**
- * Read-only REST client. It exposes GET and no generic way to send other
- * methods, so document data cannot be modified through it.
+ * Read-only REST client. Apart from GET, its only request is the POST that asks
+ * Coda to export a page. There is no generic way to send other requests, so
+ * document data cannot be modified through it.
  */
 export class CodaRestClient {
   private readonly baseUrl: string;
@@ -55,6 +56,20 @@ export class CodaRestClient {
     return withRetry(() => this.request<T>(url, signal), { ...this.options.retry, signal });
   }
 
+  /** The only POST. It creates a temporary export and does not edit the page. */
+  beginPageExport(documentId: string, pageId: string, signal?: AbortSignal): Promise<{ id: string }> {
+    for (const id of [documentId, pageId]) {
+      if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+        throw new CodaError('DISALLOWED_OPERATION', 'Invalid Coda ID.');
+      }
+    }
+    const url = new URL(`${this.baseUrl}/docs/${documentId}/pages/${pageId}/export`);
+    return withRetry(() => this.request<{ id: string }>(url, signal, { outputFormat: 'html' }), {
+      ...this.options.retry,
+      signal,
+    });
+  }
+
   /** Follows every page. Per the API spec, later requests send only pageToken. */
   async *list<T>(segments: string[], query: Query = {}, signal?: AbortSignal): AsyncGenerator<T> {
     const seen = new Set<string>();
@@ -75,13 +90,18 @@ export class CodaRestClient {
     }
   }
 
-  private async request<T>(url: URL, signal?: AbortSignal): Promise<T> {
+  private async request<T>(url: URL, signal?: AbortSignal, exportBody?: { outputFormat: 'html' }): Promise<T> {
     const timeout = AbortSignal.timeout(this.options.timeoutMs ?? 30_000);
     let response: Response;
     try {
       response = await (this.options.fetch ?? fetch)(url, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${this.options.token}`, Accept: 'application/json' },
+        method: exportBody ? 'POST' : 'GET',
+        headers: {
+          Authorization: `Bearer ${this.options.token}`,
+          Accept: 'application/json',
+          ...(exportBody ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(exportBody ? { body: JSON.stringify(exportBody) } : {}),
         // Never forward the token to a redirect target.
         redirect: 'error',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,

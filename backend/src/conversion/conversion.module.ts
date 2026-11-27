@@ -1,8 +1,14 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import type { DynamicModule, Provider } from '@nestjs/common';
 import { CODA_GATEWAY, CREDENTIAL_PROVIDER } from '../contracts/coda.js';
 import type { CredentialProvider } from '../contracts/coda.js';
+import { JOB_HANDLER_REGISTRY } from '../contracts/jobs.js';
+import { STORAGE_SERVICE } from '../contracts/storage.js';
+import type { StorageService } from '../contracts/storage.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { DefaultCodaGateway } from './coda/coda.gateway.js';
+import { createExtractionHandlers, createRegistry } from './extraction/registry.js';
+import { safeDownload } from './net/safe-fetch.js';
 
 export interface ConversionModuleOptions {
   providers?: Provider[];
@@ -22,13 +28,43 @@ const codaGatewayProvider: Provider = {
     }),
 };
 
+const DEFAULT_MAX_ASSET_BYTES = 50 * 1024 * 1024;
+
+const jobHandlerRegistryProvider: Provider = {
+  provide: JOB_HANDLER_REGISTRY,
+  inject: [
+    PrismaService,
+    { token: STORAGE_SERVICE, optional: true },
+    { token: CREDENTIAL_PROVIDER, optional: true },
+  ],
+  useFactory: (prisma: PrismaService, storage?: StorageService, credentials?: CredentialProvider) => {
+    if (!storage || !credentials) {
+      new Logger('ConversionModule').warn(
+        'No job handlers registered: StorageService and CredentialProvider must be global providers.',
+      );
+      return createRegistry([]);
+    }
+    const maxAssetBytes = Number(process.env.MAX_ASSET_BYTES);
+    return createRegistry(
+      createExtractionHandlers({
+        prisma,
+        storage,
+        credentials,
+        apiUrl: process.env.CODA_API_URL || undefined,
+        download: safeDownload,
+        maxAssetBytes: maxAssetBytes > 0 ? maxAssetBytes : DEFAULT_MAX_ASSET_BYTES,
+      }),
+    );
+  },
+};
+
 @Module({})
 export class ConversionModule {
   static register(options: ConversionModuleOptions = {}): DynamicModule {
     return {
       module: ConversionModule,
-      providers: [codaGatewayProvider, ...(options.providers ?? [])],
-      exports: [CODA_GATEWAY, ...(options.exports ?? [])],
+      providers: [codaGatewayProvider, jobHandlerRegistryProvider, ...(options.providers ?? [])],
+      exports: [CODA_GATEWAY, JOB_HANDLER_REGISTRY, ...(options.exports ?? [])],
     };
   }
 }
