@@ -351,33 +351,41 @@ model ExtractionJob {
 }
 
 model QueueJob {
-  id              String         @id @default(cuid()) @db.VarChar(191)
-  extractionJobId String?        @db.VarChar(191)
-  exportJobId     String?        @db.VarChar(191)
-  type            JobType
-  status          JobStatus      @default(PENDING)
-  payload         Json
-  progress        Json?
-  idempotencyKey  String         @unique @db.VarChar(255)
-  attemptCount    Int            @default(0)
-  maxAttempts     Int            @default(5)
-  availableAt     DateTime       @default(now())
-  leaseOwner      String?        @db.VarChar(191)
-  leaseToken      String?        @db.VarChar(191)
-  leaseExpiresAt  DateTime?
-  heartbeatAt     DateTime?
-  startedAt       DateTime?
-  completedAt     DateTime?
-  cancelledAt     DateTime?
-  lastError       String?        @db.Text
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  extractionJob   ExtractionJob? @relation(fields: [extractionJobId], references: [id], onDelete: Cascade)
-  exportJob       ExportJob?     @relation(fields: [exportJobId], references: [id], onDelete: Cascade)
-  attempts        JobAttempt[]
+  id                       String         @id @default(cuid()) @db.VarChar(191)
+  extractionJobId          String?        @db.VarChar(191)
+  exportJobId              String?        @db.VarChar(191)
+  type                     JobType
+  status                   JobStatus      @default(PENDING)
+  payload                  Json
+  progress                 Json?
+  idempotencyKey           String         @unique @db.VarChar(255)
+  attemptCount             Int            @default(0)
+  maxAttempts              Int            @default(5)
+  availableAt              DateTime       @default(now())
+  leaseOwner               String?        @db.VarChar(191)
+  leaseToken               String?        @db.VarChar(191)
+  leaseExpiresAt           DateTime?
+  heartbeatAt              DateTime?
+  startedAt                DateTime?
+  completedAt              DateTime?
+  cancelledAt              DateTime?
+  lastError                String?        @db.Text
+  dispatchNotifiedAt       DateTime?
+  settlementOutcome        Json?
+  settlementLeaseOwner     String?        @db.VarChar(191)
+  settlementLeaseToken     String?        @db.VarChar(191)
+  settlementLeaseExpiresAt DateTime?
+  settlementDeliveredAt    DateTime?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  extractionJob            ExtractionJob? @relation(fields: [extractionJobId], references: [id], onDelete: Cascade)
+  exportJob                ExportJob?     @relation(fields: [exportJobId], references: [id], onDelete: Cascade)
+  attempts                 JobAttempt[]
 
   @@index([status, availableAt, createdAt])
   @@index([status, leaseExpiresAt])
+  @@index([status, dispatchNotifiedAt, availableAt])
+  @@index([status, settlementDeliveredAt, settlementLeaseExpiresAt])
   @@index([extractionJobId])
   @@index([exportJobId])
 }

@@ -1,13 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module.js';
 
 describe('AppController (e2e)', () => {
-  let app: INestApplication<App>;
+  let app: INestApplication | undefined;
 
   beforeEach(async () => {
+    vi.stubEnv('JWT_SECRET', 'test-only-secret-with-at-least-32-characters');
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -18,6 +18,9 @@ describe('AppController (e2e)', () => {
   });
 
   it('/api/health (GET)', () => {
+    if (!app) {
+      throw new Error('Test application was not initialized');
+    }
     return request(app.getHttpServer())
       .get('/api/health')
       .expect(200)
@@ -31,6 +34,8 @@ describe('AppController (e2e)', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    await app?.close();
+    app = undefined;
+    vi.unstubAllEnvs();
   });
 });
