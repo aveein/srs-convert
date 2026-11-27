@@ -6,7 +6,7 @@ Researched by Agent B on 2026-11-27. **Read "Live test results" first.** Section
 
 ## Live test results (2026-11-27, one real document, one token)
 
-The token works for both REST and MCP. All calls were reads. No REST export was started.
+The token works for both REST and MCP. The first round used reads only. REST export was then tested on two pages, with the user's approval.
 
 ### Blocker: MCP quota
 On this account MCP stopped with a tool error: weekly limit of **30 MCP requests**. The message offers unlimited access through the Doc Maker upgrade (not tested). Which requests count is unknown. Reading each page needs at least one `content_read` call, so a 200-page document cannot be extracted through MCP within this limit.
@@ -35,8 +35,31 @@ REST line content is therefore **unsuitable** as the body source. The MCP sample
 
 `content_read` `tables` entries give `tableUri`, page, columns, views and row count. Whether they show a table's position within the text is not verified.
 
+### REST HTML export (2 pages)
+**Result: use REST HTML export as the page body source.** This is based on a sample of two pages.
+
+- `POST .../export` returned 202 and completed in about 2 s per page. It worked with this token. The token's restrictions are unknown, so whether a read-only token can export is **still not verified**.
+- `downloadLink` is a signed HTTPS link on an Amazon S3 host. It downloaded without the Coda token. Never send the token to it, and never log it.
+
+| Compared | Result |
+|---|---|
+| Text | All 40 non-empty REST text lines on page 1 found (with or without link text; REST lines leave link text out) |
+| Links (page 1) | 18 in both MCP and export. 17 have the same path. For the other, the export URL resolves to the page named in the link text; the MCP URL returns not found |
+| Link text and hosts | Export has page titles as link text; the MCP sample used URLs as text. Hosts differ (`coda.io`, `docs.superhuman.com`) |
+| Images (page 1) | 1 in both |
+| Bold and underline | 2 bold runs in both. Export also marks underline, which the MCP text did not show |
+| Lists | Real nested `ol`/`ul` with `list-style-type` (`decimal`, `lower-alpha`, `lower-roman`). Nesting uses `li` wrappers with `list-style-type: none` that must not render as items |
+| Tables (page 2) | Both tables appear inline at their position, with the expected rows and columns (plus a header row) |
+
+HTML details for the parser:
+- Formatting is in inline `style` attributes on `span`, not in `b` or `strong`.
+- `table[data-coda-grid-id]`, `th[data-coda-column-id]` and `data-coda-column-format` identify tables and columns. A `caption` holds a visible table title. One table's header cells had `font-size: 0px` and no caption; treat that header as hidden in the source.
+- Block IDs were **not** present in the HTML.
+- `img` has `data-coda-blob-id`, `data-coda-blob-hash`, `data-coda-mime-type`, `data-coda-size`, `width` and `height`.
+- The tested image on `codahosted.io` downloaded **without authentication**; its bytes matched the declared size and type. Treat image URLs as sensitive. Expiry is unknown (no expiry headers).
+
 ### Still NOT VERIFIED
-MCP content for the other 179 pages; colors, highlights, checklists, code, quotes, callouts, dividers, embeds and attachments; whether image URLs need authentication or expire; REST HTML/Markdown export (content, permissions, limits).
+MCP content for the other 179 pages; colors, highlights, checklists, code, quotes, callouts, dividers, embeds and attachments; whether image URLs expire; export for the other 198 pages, its rate limits, read-only token permission, and Markdown export.
 
 ## Sources and confidence
 
@@ -118,11 +141,11 @@ Base URL: `https://docs.superhuman.com/apis/v1`
 
 ## Provider choice (provisional)
 
-The `AUTO` rule is **not decided**. It needs the comparison below.
-
-- Page tree, tables and rows: both routes look able to do this.
-- Page body: compare REST HTML export with MCP `content_read`. Do not use the REST line-content route as the only source.
-- Because neither route is proven complete, the engine should be able to record per page which provider was used and what could not be represented.
+`AUTO` rule, based on the live results above:
+- Page tree, tables and rows: REST.
+- Page body: REST HTML export. If export is refused, fail with a clear message. Never fall back to REST line content.
+- MCP: optional. Do not depend on it, because of the weekly quota.
+- Record anything the parser cannot map as `UNSUPPORTED` or as a fidelity warning.
 
 ## Verification still needed
 

@@ -13,7 +13,7 @@ Done, tested with fakes only:
 
 Remaining:
 
-- REST and MCP `CodaContentProvider` adapters.
+- REST `CodaContentProvider` adapter first (page bodies from HTML export), then MCP.
 - Discovery and extraction manifest.
 - Page normalization, table extraction, asset downloads with SSRF protection.
 - Job handlers (none are registered yet).
@@ -25,8 +25,8 @@ Limits of what works now:
   Unit test data is still made up.
 - **Blocker:** this account allows 30 MCP requests per week, now used up. MCP
   cannot extract 200 pages on this plan. See `docs/coda-capabilities.md`.
-- REST line content drops images, link URLs and bold, so page bodies need REST
-  export (untested) or MCP with a higher quota.
+- REST line content drops images, links and bold. REST HTML export kept them
+  in a 2-page test, so `AUTO` will use REST for everything.
 - `getDocumentMetadata` works with REST only. With an MCP token it returns a
   `NOT_SUPPORTED` error, because the response format is unknown.
 
@@ -64,3 +64,7 @@ reports one error in an Agent A file (request 1). It predates Agent B's code.
 6. **UI and API:** handle `CodaError` code `QUOTA_EXCEEDED` (weekly MCP limit;
    do not retry the job automatically). Warn that MCP connection and access
    checks may use quota, so do not run them automatically or poll with them.
+7. **Token guidance (UI and README):** page bodies need REST HTML export, which
+   is a `POST`. It worked with the tested token; a read-only token is untested.
+   Do not tell users that a read-only REST token is sufficient. Tell them the
+   app uses `POST` only to export pages.
