@@ -2,8 +2,9 @@
 
 A TypeScript workspace for a Coda document import and PDF export application.
 The platform includes a Next.js frontend, NestJS API, MySQL/Prisma persistence,
-local file storage, and a durable background queue. Coda import, extraction,
-user-facing API workflows, and PDF exports are still under development.
+local file storage, and a durable background queue. Authentication and the
+REST API are implemented. Coda discovery/extraction and PDF generation remain
+under development.
 
 ## Requirements
 
@@ -39,10 +40,23 @@ The frontend is served at `http://localhost:3000`, the API at
 The liveness endpoint is `/api/health`; readiness checks the MySQL connection
 at `/api/health/ready`.
 
+## API
+
+Register with `POST /api/auth/register` or log in with `POST /api/auth/login`.
+Use the returned bearer token for the protected REST endpoints. Swagger is
+available at `/api/docs`.
+
+Saved Coda tokens are encrypted and are not tested automatically when a
+connection is created. Document import, discovery, extraction, and PDF
+generation return a clear unavailable-feature error until their conversion
+handlers are registered; the API does not return placeholder document or PDF
+data.
+
 ## Docker Compose
 
-Copy `.env.example` to `.env`, set non-default URL-safe local passwords and a
-32-byte hex `CREDENTIALS_ENCRYPTION_KEY`, then run:
+Copy `.env.example` to `.env`, set non-default URL-safe local passwords, a
+32-byte hex `CREDENTIALS_ENCRYPTION_KEY`, and a random `JWT_SECRET` of at
+least 32 characters, then run:
 
 ```sh
 docker compose up --build

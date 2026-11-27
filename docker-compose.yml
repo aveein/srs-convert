@@ -36,6 +36,7 @@ services:
       QUEUE_RETRY_BASE_MS: ${QUEUE_RETRY_BASE_MS:-1000}
       QUEUE_RETRY_MAX_MS: ${QUEUE_RETRY_MAX_MS:-300000}
       CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?Set CREDENTIALS_ENCRYPTION_KEY in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CODA_API_URL: ${CODA_API_URL:-https://docs.superhuman.com/apis/v1}
       CODA_MCP_URL: ${CODA_MCP_URL:-https://docs.superhuman.com/apis/mcp}
     ports:

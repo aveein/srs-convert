@@ -93,6 +93,58 @@ export class DatabaseQueueService {
     options?: Partial<JobEnqueueOptions>,
     parentJobId?: string,
   ): Promise<string> {
+    const parent = parentJobId
+      ? await this.prisma.queueJob.findUnique({
+          where: { id: parentJobId },
+          select: { extractionJobId: true, exportJobId: true },
+        })
+      : undefined;
+    if (parentJobId && !parent) {
+      throw new Error('Parent queue job was not found');
+    }
+    return this.enqueueWithReferences(
+      type,
+      payload,
+      options,
+      parentJobId,
+      parent
+        ? {
+            extractionJobId: parent.extractionJobId ?? undefined,
+            exportJobId: parent.exportJobId ?? undefined,
+          }
+        : {},
+    );
+  }
+
+  async enqueueForExtraction<T extends JobType>(
+    type: T,
+    payload: JobPayloads[T],
+    extractionJobId: string,
+    options?: Partial<JobEnqueueOptions>,
+  ): Promise<string> {
+    return this.enqueueWithReferences(type, payload, options, undefined, {
+      extractionJobId,
+    });
+  }
+
+  async enqueueForExport<T extends JobType>(
+    type: T,
+    payload: JobPayloads[T],
+    exportJobId: string,
+    options?: Partial<JobEnqueueOptions>,
+  ): Promise<string> {
+    return this.enqueueWithReferences(type, payload, options, undefined, {
+      exportJobId,
+    });
+  }
+
+  private async enqueueWithReferences<T extends JobType>(
+    type: T,
+    payload: JobPayloads[T],
+    options: Partial<JobEnqueueOptions> | undefined,
+    parentJobId: string | undefined,
+    references: { extractionJobId?: string; exportJobId?: string },
+  ): Promise<string> {
     const idempotencyKey =
       options?.idempotencyKey ??
       this.createFallbackIdempotencyKey(type, payload, parentJobId);
@@ -119,6 +171,8 @@ export class DatabaseQueueService {
             stableSerialize(payload),
           ) as Prisma.InputJsonValue,
           idempotencyKey,
+          extractionJobId: references.extractionJobId,
+          exportJobId: references.exportJobId,
           maxAttempts: this.options.maxAttempts,
           availableAt,
         },

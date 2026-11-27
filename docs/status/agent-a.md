@@ -130,6 +130,59 @@ no live Coda or MCP calls.
    must not be assumed sufficient. The UI must repeat this guidance when
    connection screens are implemented.
 
+## API layer — complete
+
+- Added registration/login with scrypt password hashes, one-hour bearer JWTs,
+  protected API routes, and throttling. Saved Coda tokens are encrypted and
+  connection creation does not test or poll Coda.
+- Implemented Section 13 routes for connections, documents, jobs, exports,
+  health and readiness, with DTO validation, ownership checks, Swagger, and
+  consistent error responses.
+- Document import/discovery/extraction and PDF generation fail clearly while
+  Agent B's gateway or handlers are unavailable; no placeholder data is
+  returned. Export downloads use storage streams and do not expose storage
+  paths. Export file sizes are serialized as decimal strings for JSON.
+- `QUOTA_EXCEEDED` maps to a non-retryable HTTP 429 and is not automatically
+  retried by the worker. Connection creation and API startup do not make Coda
+  or MCP calls.
+- Retry requests create a new queue job and reset the associated extraction
+  or export state to pending.
+- Checks passed: backend type check, all unit tests (18 passed, 8 skipped),
+  e2e (1 passed), backend/frontend lint, backend/frontend production build,
+  Compose config validation, and the API integration test against MySQL 8.4
+  with Redis disabled. No Coda/MCP calls were made.
+- API/frontend services were not started. MySQL remains on host port `13306`
+  under Compose project `agent-a-phase3`; Redis was disabled for API tests.
+
+## Agent B requests rechecked for API phase
+
+1. **Done — type-check issue.** The `supertest/types` import was removed from
+   the e2e test; the backend type check passes.
+2. **Done — CredentialProvider.** The global credentials module exports
+   `CREDENTIAL_PROVIDER` and is imported by both API and worker applications.
+3. **Done — StorageService.** The global storage module exports
+   `STORAGE_SERVICE` and is imported by both applications.
+4. **Confirmed — handler registry handoff.** Both applications import the
+   `ConversionModule` extension point. The worker and API consume
+   `JOB_HANDLER_REGISTRY`; Agent B supplies the gateway and handler providers
+   through the conversion module, without app-module edits.
+5. **Done — endpoint configuration.** HTTPS defaults for `CODA_API_URL` and
+   `CODA_MCP_URL` are in `.env.example` and Compose.
+6. **API done; UI pending Phase 6 — quota and no-polling guidance.** API
+   errors classify `QUOTA_EXCEEDED` as non-retryable HTTP 429, and the worker
+   does not retry it automatically. Connection creation does not trigger
+   checks; MCP checks/polling remain explicit user actions. The frontend must
+   present the quota warning when connection workflows are implemented.
+7. **README done; UI pending Phase 6 — token permissions.** README states
+   page export uses POST, the tested token worked, a read-only token is
+   untested, and read-only permissions must not be assumed sufficient. The UI
+   must repeat this guidance.
+
+Agent B's latest status still reports Phase 4 **IN PROGRESS** with the REST
+HTML content provider, discovery/extraction handlers, and asset work remaining.
+Its account-level checks are Agent B's findings; broad content fidelity and
+full conversion remain **NOT VERIFIED**. Agent A made no live Coda/MCP calls.
+
 ## Step 0 implementation
 
 - Fix the template e2e test and anchor relative `STORAGE_ROOT` to the project
@@ -148,6 +201,5 @@ no live Coda or MCP calls.
 
 ## Requests for the other agent
 
-API/UI `QUOTA_EXCEEDED` handling and connection-check warnings are tracked for
-the next API/UI phases; no automatic MCP checks or polling are introduced
-before then.
+No new Agent A requests. Phase 6 must carry the listed MCP quota, explicit
+check, and REST POST/token-permission warnings into the connection UI.

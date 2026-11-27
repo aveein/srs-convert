@@ -24,19 +24,25 @@
 - Dockerfiles, Compose configuration, optional Redis profile, Chromium, and
   `.env.example`.
 - Initial responsive application landing page.
+- API layer: account registration/login, bearer authentication, authorization,
+  encrypted REST/MCP connection management, rate limiting, validated DTOs,
+  Swagger, and the Section 13 routes.
+- Secure export download endpoint backed by storage, ownership checks for
+  user-owned documents/jobs/exports, and structured API error responses.
+- Coda `QUOTA_EXCEEDED` maps to a non-retryable HTTP 429; the worker does not
+  automatically retry this error.
 
 ## Current implementation status
 
-Step 0, Phase 2, and Phase 3 are complete. Credential encryption and
-saved-connection lookup are available to backend code, and the worker can
-process registered handlers. User authentication, connection management
-endpoints, Coda discovery/extraction handlers, and PDF generation are not yet
-implemented. No document content is claimed to be processed.
+Step 0, Phase 2, Phase 3, and the API layer are complete. The API and worker
+can consume registered conversion handlers, but Agent B's Phase 4 is still in
+progress. Coda discovery/extraction and PDF generation routes return explicit
+unavailable-feature errors until the corresponding gateway/handlers are
+registered. The frontend is still a landing page; no document content is
+claimed to be processed by this branch.
 
 ## Remaining work
 
-- API layer: authentication/authorization, Coda connection management, rate
-  limiting, secure downloads, and the Section 13 endpoints.
 - Phase 4: official Coda API integration, discovery, manifests, and extraction
   (Agent B is implementing this in parallel).
 - Phase 5: structured HTML rendering and validated PDF generation.
@@ -46,9 +52,9 @@ implemented. No document content is claimed to be processed.
 
 ## Known limitations
 
-- Authentication and Coda connection management are not present.
-- No Coda conversion job handlers are registered yet; queued conversion jobs
-  cannot run until Agent B provides them.
+- Coda conversion job handlers are not registered yet; import/discovery,
+  extraction, and PDF generation remain unavailable until Agent B provides
+  them.
 - PDF generation and content completeness validation are pending.
 - Agent B reports REST HTML export preserved content in a 2-page test. A
   read-only REST token was not tested; do not assume it is sufficient because
@@ -60,9 +66,11 @@ implemented. No document content is claimed to be processed.
 
 ## Failed tests
 
-No unresolved failures in Phase 2 or Phase 3 verification.
+No unresolved failures in the completed phases. API verification passed
+against MySQL 8.4 with Redis disabled and made no Coda/MCP calls.
 
 ## Next development steps
 
-Implement the API layer, including explicit quota handling and non-automatic
-connection checks, before starting the frontend workflows.
+Implement the Phase 6 frontend workflows, including the REST/MCP provider
+selector, token permission and MCP quota warnings, fidelity warnings,
+unsupported content, and failed-item reporting.

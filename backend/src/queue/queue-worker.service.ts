@@ -296,7 +296,7 @@ export class QueueWorkerService implements OnModuleInit, OnModuleDestroy {
       ) {
         return;
       }
-      const failure = this.classifyFailure(error);
+      const failure = classifyJobFailure(error);
       try {
         await this.queue.completeAttempt(job, failure);
       } catch (completionError) {
@@ -401,38 +401,6 @@ export class QueueWorkerService implements OnModuleInit, OnModuleDestroy {
     return timer;
   }
 
-  private classifyFailure(error: unknown): {
-    kind: 'failed';
-    error: Error;
-    retryable: boolean;
-    retryAfterMs?: number;
-  } {
-    const failure =
-      error instanceof Error ? error : new Error('Job failed unexpectedly');
-    if (failure instanceof PermanentJobError) {
-      return { kind: 'failed', error: failure, retryable: false };
-    }
-    if (failure instanceof RetryableJobError) {
-      return {
-        kind: 'failed',
-        error: failure,
-        retryable: true,
-        retryAfterMs: failure.retryAfterMs,
-      };
-    }
-    if (failure.name === 'CodaError' && 'retryable' in failure) {
-      const retryable = failure.retryable;
-      if (typeof retryable === 'boolean') {
-        const retryAfterMs =
-          'retryAfterMs' in failure && typeof failure.retryAfterMs === 'number'
-            ? failure.retryAfterMs
-            : undefined;
-        return { kind: 'failed', error: failure, retryable, retryAfterMs };
-      }
-    }
-    return { kind: 'failed', error: failure, retryable: true };
-  }
-
   private async waitForShutdown(timeoutMs: number): Promise<boolean> {
     if (this.active.size === 0) {
       return true;
@@ -468,4 +436,43 @@ export class QueueWorkerService implements OnModuleInit, OnModuleDestroy {
     }
     return parsed;
   }
+}
+
+export function classifyJobFailure(error: unknown): {
+  kind: 'failed';
+  error: Error;
+  retryable: boolean;
+  retryAfterMs?: number;
+} {
+  const failure =
+    error instanceof Error ? error : new Error('Job failed unexpectedly');
+  if (failure instanceof PermanentJobError) {
+    return { kind: 'failed', error: failure, retryable: false };
+  }
+  if (failure instanceof RetryableJobError) {
+    return {
+      kind: 'failed',
+      error: failure,
+      retryable: true,
+      retryAfterMs: failure.retryAfterMs,
+    };
+  }
+  if (
+    failure.name === 'CodaError' &&
+    'code' in failure &&
+    failure.code === 'QUOTA_EXCEEDED'
+  ) {
+    return { kind: 'failed', error: failure, retryable: false };
+  }
+  if (failure.name === 'CodaError' && 'retryable' in failure) {
+    const retryable = failure.retryable;
+    if (typeof retryable === 'boolean') {
+      const retryAfterMs =
+        'retryAfterMs' in failure && typeof failure.retryAfterMs === 'number'
+          ? failure.retryAfterMs
+          : undefined;
+      return { kind: 'failed', error: failure, retryable, retryAfterMs };
+    }
+  }
+  return { kind: 'failed', error: failure, retryable: true };
 }
