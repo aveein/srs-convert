@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { DefaultCodaGateway } from './coda/coda.gateway.js';
 import { createExtractionHandlers, createRegistry } from './extraction/registry.js';
 import { safeDownload } from './net/safe-fetch.js';
+import { createPdfHandlers } from './pdf/pdf.handlers.js';
+import { PlaywrightPdfRenderer } from './pdf/renderer.js';
 
 export interface ConversionModuleOptions {
   providers?: Provider[];
@@ -45,8 +47,9 @@ const jobHandlerRegistryProvider: Provider = {
       return createRegistry([]);
     }
     const maxAssetBytes = Number(process.env.MAX_ASSET_BYTES);
-    return createRegistry(
-      createExtractionHandlers({
+    const renderTimeoutMs = Number(process.env.PDF_RENDER_TIMEOUT_MS);
+    return createRegistry([
+      ...createExtractionHandlers({
         prisma,
         storage,
         credentials,
@@ -54,7 +57,14 @@ const jobHandlerRegistryProvider: Provider = {
         download: safeDownload,
         maxAssetBytes: maxAssetBytes > 0 ? maxAssetBytes : DEFAULT_MAX_ASSET_BYTES,
       }),
-    );
+      // The browser starts only when a PDF job runs, never in the API process.
+      ...createPdfHandlers({
+        prisma,
+        storage,
+        createRenderer: () =>
+          new PlaywrightPdfRenderer({ timeoutMs: renderTimeoutMs > 0 ? renderTimeoutMs : undefined }),
+      }),
+    ]);
   },
 };
 
