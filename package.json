@@ -1,0 +1,19 @@
+{
+  "name": "coda-pdf-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "dev:backend": "npm --prefix backend run start:dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "test": "npm --prefix backend test && npm --prefix backend run test:e2e",
+    "prisma:generate": "npm --prefix backend run prisma:generate",
+    "prisma:migrate:deploy": "npm --prefix backend run prisma:migrate:deploy",
+    "prisma:migrate:dev": "npm --prefix backend run prisma:migrate:dev"
+  }
+}

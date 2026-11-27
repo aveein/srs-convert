@@ -1,0 +1,452 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum CodaConnectionType {
+  REST
+  MCP
+}
+
+enum CodaProvider {
+  REST
+  MCP
+}
+
+enum CodaProviderPreference {
+  AUTO
+  REST
+  MCP
+}
+
+enum ConnectionStatus {
+  ACTIVE
+  INVALID
+  REVOKED
+}
+
+enum ProcessingStatus {
+  PENDING
+  DISCOVERED
+  PROCESSING
+  COMPLETED
+  FAILED
+  UNSUPPORTED
+  CANCELLED
+}
+
+enum JobType {
+  DOCUMENT_DISCOVERY
+  PAGE_EXTRACTION
+  TABLE_EXTRACTION
+  IMAGE_PROCESSING
+  ATTACHMENT_DOWNLOAD
+  PDF_GENERATION
+  PDF_VALIDATION
+  PDF_MERGING
+  FILE_CLEANUP
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  NEEDS_REVIEW
+  CANCELLED
+}
+
+enum DocumentBlockType {
+  PARAGRAPH
+  HEADING
+  LIST
+  CHECKLIST
+  CALLOUT
+  TABLE
+  IMAGE
+  ATTACHMENT
+  CODE
+  QUOTE
+  DIVIDER
+  EMBED
+  PAGE_REFERENCE
+  UNSUPPORTED
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+model User {
+  id           String           @id @default(cuid()) @db.VarChar(191)
+  email        String           @unique @db.VarChar(320)
+  passwordHash String?          @db.VarChar(255)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  connections  CodaConnection[]
+  documents    Document[]
+}
+
+model CodaConnection {
+  id              String             @id @default(cuid()) @db.VarChar(191)
+  userId          String             @db.VarChar(191)
+  name            String             @db.VarChar(191)
+  connectionType  CodaConnectionType
+  encryptedToken  String             @db.Text
+  status          ConnectionStatus   @default(ACTIVE)
+  lastValidatedAt DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restDocuments   Document[]         @relation("DocumentRestConnection")
+  mcpDocuments    Document[]         @relation("DocumentMcpConnection")
+
+  @@unique([userId, name, connectionType])
+  @@index([userId, status])
+}
+
+model Document {
+  id                 String                 @id @default(cuid()) @db.VarChar(191)
+  userId             String                 @db.VarChar(191)
+  restConnectionId   String?                @db.VarChar(191)
+  mcpConnectionId    String?                @db.VarChar(191)
+  codaDocumentId     String                 @db.VarChar(191)
+  title              String                 @db.VarChar(512)
+  sourceUrl          String                 @db.VarChar(2048)
+  providerPreference CodaProviderPreference @default(AUTO)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  discoveredAt       DateTime?
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restConnection     CodaConnection?        @relation("DocumentRestConnection", fields: [restConnectionId], references: [id], onDelete: SetNull)
+  mcpConnection      CodaConnection?        @relation("DocumentMcpConnection", fields: [mcpConnectionId], references: [id], onDelete: SetNull)
+  pages              DocumentPage[]
+  tables             DocumentTable[]
+  images             DocumentImage[]
+  attachments        DocumentAttachment[]
+  manifest           ExtractionManifest?
+  extractionJobs     ExtractionJob[]
+  exportJobs         ExportJob[]
+  processingLogs     ProcessingLog[]
+
+  @@unique([userId, codaDocumentId])
+  @@index([userId, updatedAt])
+}
+
+model DocumentPage {
+  id               String               @id @default(cuid()) @db.VarChar(191)
+  documentId       String               @db.VarChar(191)
+  codaPageId       String               @db.VarChar(191)
+  parentPageId     String?              @db.VarChar(191)
+  title            String               @db.VarChar(512)
+  ordinal          Int
+  provider         CodaProvider
+  status           ProcessingStatus     @default(DISCOVERED)
+  rawSource        Json
+  fidelityWarnings Json?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  document         Document             @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  parent           DocumentPage?        @relation("PageHierarchy", fields: [parentPageId], references: [id], onDelete: SetNull)
+  children         DocumentPage[]       @relation("PageHierarchy")
+  blocks           DocumentBlock[]
+  tables           DocumentTable[]
+  images           DocumentImage[]
+  attachments      DocumentAttachment[]
+
+  @@unique([documentId, codaPageId])
+  @@index([documentId, parentPageId, ordinal])
+  @@index([documentId, status])
+}
+
+model DocumentBlock {
+  id               String               @id @default(cuid()) @db.VarChar(191)
+  pageId           String               @db.VarChar(191)
+  parentBlockId    String?              @db.VarChar(191)
+  codaBlockId      String?              @db.VarChar(191)
+  type             DocumentBlockType
+  ordinal          Int
+  content          Json
+  rawSource        Json
+  provider         CodaProvider
+  fidelityWarnings Json?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  page             DocumentPage         @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  parent           DocumentBlock?       @relation("BlockHierarchy", fields: [parentBlockId], references: [id], onDelete: SetNull)
+  children         DocumentBlock[]      @relation("BlockHierarchy")
+  table            DocumentTable?
+  images           DocumentImage[]
+  attachments      DocumentAttachment[]
+
+  @@index([pageId, ordinal])
+  @@index([pageId, type])
+}
+
+model DocumentTable {
+  id          String                @id @default(cuid()) @db.VarChar(191)
+  documentId  String                @db.VarChar(191)
+  pageId      String                @db.VarChar(191)
+  blockId     String?               @unique @db.VarChar(191)
+  codaTableId String                @db.VarChar(191)
+  name        String                @db.VarChar(512)
+  ordinal     Int
+  provider    CodaProvider
+  rawSchema   Json?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  document    Document              @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  page        DocumentPage          @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  block       DocumentBlock?        @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  columns     DocumentTableColumn[]
+  rows        DocumentTableRow[]
+
+  @@unique([documentId, codaTableId])
+  @@index([pageId, ordinal])
+}
+
+model DocumentTableColumn {
+  id           String               @id @default(cuid()) @db.VarChar(191)
+  tableId      String               @db.VarChar(191)
+  codaColumnId String               @db.VarChar(191)
+  name         String               @db.VarChar(512)
+  ordinal      Int
+  valueType    String?              @db.VarChar(191)
+  format       Json?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  table        DocumentTable        @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  images       DocumentImage[]
+  attachments  DocumentAttachment[]
+
+  @@unique([tableId, codaColumnId])
+  @@index([tableId, ordinal])
+}
+
+model DocumentTableRow {
+  id          String               @id @default(cuid()) @db.VarChar(191)
+  tableId     String               @db.VarChar(191)
+  codaRowId   String               @db.VarChar(191)
+  ordinal     Int
+  values      Json
+  provider    CodaProvider
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  table       DocumentTable        @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  images      DocumentImage[]
+  attachments DocumentAttachment[]
+
+  @@unique([tableId, codaRowId])
+  @@index([tableId, ordinal])
+}
+
+model DocumentImage {
+  id            String               @id @default(cuid()) @db.VarChar(191)
+  documentId    String               @db.VarChar(191)
+  pageId        String               @db.VarChar(191)
+  blockId       String?              @db.VarChar(191)
+  tableRowId    String?              @db.VarChar(191)
+  tableColumnId String?              @db.VarChar(191)
+  codaAssetId   String?              @db.VarChar(191)
+  sourceKey     String               @db.VarChar(191)
+  fileName      String               @db.VarChar(512)
+  mimeType      String?              @db.VarChar(191)
+  fileSize      BigInt?
+  storagePath   String?              @db.VarChar(2048)
+  caption       String?              @db.Text
+  status        ProcessingStatus     @default(PENDING)
+  provider      CodaProvider
+  rawSource     Json
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  document      Document             @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  page          DocumentPage         @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  block         DocumentBlock?       @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  tableRow      DocumentTableRow?    @relation(fields: [tableRowId], references: [id], onDelete: SetNull)
+  tableColumn   DocumentTableColumn? @relation(fields: [tableColumnId], references: [id], onDelete: SetNull)
+
+  @@unique([documentId, sourceKey])
+  @@index([documentId, status])
+  @@index([pageId])
+}
+
+model DocumentAttachment {
+  id            String               @id @default(cuid()) @db.VarChar(191)
+  documentId    String               @db.VarChar(191)
+  pageId        String               @db.VarChar(191)
+  blockId       String?              @db.VarChar(191)
+  tableRowId    String?              @db.VarChar(191)
+  tableColumnId String?              @db.VarChar(191)
+  codaAssetId   String?              @db.VarChar(191)
+  sourceKey     String               @db.VarChar(191)
+  fileName      String               @db.VarChar(512)
+  mimeType      String?              @db.VarChar(191)
+  fileSize      BigInt?
+  storagePath   String?              @db.VarChar(2048)
+  status        ProcessingStatus     @default(PENDING)
+  provider      CodaProvider
+  rawSource     Json
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  document      Document             @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  page          DocumentPage         @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  block         DocumentBlock?       @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  tableRow      DocumentTableRow?    @relation(fields: [tableRowId], references: [id], onDelete: SetNull)
+  tableColumn   DocumentTableColumn? @relation(fields: [tableColumnId], references: [id], onDelete: SetNull)
+
+  @@unique([documentId, sourceKey])
+  @@index([documentId, status])
+  @@index([pageId])
+}
+
+model ExtractionManifest {
+  id               String           @id @default(cuid()) @db.VarChar(191)
+  documentId       String           @unique @db.VarChar(191)
+  status           ProcessingStatus @default(PENDING)
+  totalPages       Int              @default(0)
+  totalTables      Int              @default(0)
+  totalRows        Int              @default(0)
+  totalImages      Int              @default(0)
+  totalAttachments Int              @default(0)
+  completedItems   Int              @default(0)
+  failedItems      Int              @default(0)
+  unsupportedItems Int              @default(0)
+  pendingItems     Int              @default(0)
+  discoveredAt     DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  document         Document         @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model ExtractionJob {
+  id                 String                 @id @default(cuid()) @db.VarChar(191)
+  documentId         String                 @db.VarChar(191)
+  providerPreference CodaProviderPreference @default(AUTO)
+  status             ProcessingStatus       @default(PENDING)
+  startedAt          DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  document           Document               @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  queueJobs          QueueJob[]
+  processingLogs     ProcessingLog[]
+
+  @@index([documentId, status])
+}
+
+model QueueJob {
+  id              String         @id @default(cuid()) @db.VarChar(191)
+  extractionJobId String?        @db.VarChar(191)
+  exportJobId     String?        @db.VarChar(191)
+  type            JobType
+  status          JobStatus      @default(PENDING)
+  payload         Json
+  progress        Json?
+  idempotencyKey  String         @unique @db.VarChar(255)
+  attemptCount    Int            @default(0)
+  maxAttempts     Int            @default(5)
+  availableAt     DateTime       @default(now())
+  leaseOwner      String?        @db.VarChar(191)
+  leaseToken      String?        @db.VarChar(191)
+  leaseExpiresAt  DateTime?
+  heartbeatAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  lastError       String?        @db.Text
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  extractionJob   ExtractionJob? @relation(fields: [extractionJobId], references: [id], onDelete: Cascade)
+  exportJob       ExportJob?     @relation(fields: [exportJobId], references: [id], onDelete: Cascade)
+  attempts        JobAttempt[]
+
+  @@index([status, availableAt, createdAt])
+  @@index([status, leaseExpiresAt])
+  @@index([extractionJobId])
+  @@index([exportJobId])
+}
+
+model ExportJob {
+  id               String          @id @default(cuid()) @db.VarChar(191)
+  documentId       String          @db.VarChar(191)
+  status           ExportStatus    @default(PENDING)
+  settings         Json
+  pageCount        Int?
+  fileSize         BigInt?
+  validationResult Json?
+  errorMessage     String?         @db.Text
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  document         Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  queueJobs        QueueJob[]
+  files            ExportFile[]
+  processingLogs   ProcessingLog[]
+
+  @@index([documentId, status, createdAt])
+}
+
+model ExportFile {
+  id          String    @id @default(cuid()) @db.VarChar(191)
+  exportJobId String    @db.VarChar(191)
+  fileName    String    @db.VarChar(512)
+  mimeType    String    @db.VarChar(191)
+  fileSize    BigInt
+  storagePath String    @db.VarChar(2048)
+  pageCount   Int?
+  createdAt   DateTime  @default(now())
+  exportJob   ExportJob @relation(fields: [exportJobId], references: [id], onDelete: Cascade)
+
+  @@index([exportJobId])
+}
+
+model ProcessingLog {
+  id              String         @id @default(cuid()) @db.VarChar(191)
+  documentId      String?        @db.VarChar(191)
+  extractionJobId String?        @db.VarChar(191)
+  exportJobId     String?        @db.VarChar(191)
+  level           LogLevel       @default(INFO)
+  stage           String?        @db.VarChar(191)
+  message         String         @db.Text
+  details         Json?
+  createdAt       DateTime       @default(now())
+  document        Document?      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  extractionJob   ExtractionJob? @relation(fields: [extractionJobId], references: [id], onDelete: Cascade)
+  exportJob       ExportJob?     @relation(fields: [exportJobId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@index([extractionJobId, createdAt])
+  @@index([exportJobId, createdAt])
+}
+
+model JobAttempt {
+  id            String    @id @default(cuid()) @db.VarChar(191)
+  queueJobId    String    @db.VarChar(191)
+  attemptNumber Int
+  status        JobStatus
+  startedAt     DateTime  @default(now())
+  completedAt   DateTime?
+  errorMessage  String?   @db.Text
+  createdAt     DateTime  @default(now())
+  queueJob      QueueJob  @relation(fields: [queueJobId], references: [id], onDelete: Cascade)
+
+  @@unique([queueJobId, attemptNumber])
+  @@index([queueJobId, status])
+}
