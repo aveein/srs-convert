@@ -45,6 +45,17 @@ export class DocumentsController {
     return this.documents.getManifest(user, documentId);
   }
 
+  @Get(':id/inventory')
+  @ApiOperation({
+    summary: 'Discovered pages, tables and assets, with per-stage extraction progress',
+  })
+  inventory(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') documentId: string,
+  ) {
+    return this.documents.getInventory(user, documentId);
+  }
+
   @Post(':id/discover')
   @ApiOperation({ summary: 'Enqueue document discovery' })
   discover(

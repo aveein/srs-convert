@@ -79,6 +79,11 @@ export class ExportsService {
         startedAt: true,
         completedAt: true,
         createdAt: true,
+        files: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { fileName: true, mimeType: true, fileSize: true },
+        },
       },
     });
     const hasMore = rows.length > query.limit;
@@ -87,6 +92,7 @@ export class ExportsService {
       items: items.map((item) => ({
         ...item,
         fileSize: item.fileSize?.toString() ?? null,
+        files: item.files.map((file) => ({ ...file, fileSize: file.fileSize.toString() })),
       })),
       nextCursor: hasMore ? items.at(-1)?.id : undefined,
     };
@@ -136,7 +142,8 @@ export class ExportsService {
 
   async getDownload(user: AuthenticatedUser, id: string) {
     const exportJob = await this.findOwnedExport(user, id);
-    if (exportJob.status !== 'COMPLETED') {
+    // A file that needs review is kept so a person can check it.
+    if (exportJob.status !== 'COMPLETED' && exportJob.status !== 'NEEDS_REVIEW') {
       throw new ConflictException('The PDF export is not complete');
     }
     const file = await this.prisma.exportFile.findFirst({

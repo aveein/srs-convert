@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';
 import type { PageRenderInput, RenderImage, StoredBlock } from '../../src/conversion/pdf/html.js';
+import type { RunDetail } from '../../src/conversion/normalize/model.js';
 import { renderFrontMatterHtml, renderOverlayHtml, renderPageHtml, renderRuns } from '../../src/conversion/pdf/html.js';
 import { expectationFor } from '../../src/conversion/pdf/load.js';
 import { mergePdfParts, pdfPageCount, stampOverlay } from '../../src/conversion/pdf/merge.js';
@@ -33,7 +34,7 @@ function richPage(): PageRenderInput {
         { text: ' and ' },
         { text: 'a link', marks: [{ href: 'https://example.com/a', color: '#0a7' }] },
         { text: ' with ' },
-        { text: 'code', code: true },
+        { text: 'code', code: true } as RunDetail,
       ],
     },
     {

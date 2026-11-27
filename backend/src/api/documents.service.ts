@@ -218,6 +218,110 @@ export class DocumentsService {
     return manifest;
   }
 
+  /**
+   * The discovered structure for review before and after extraction, and
+   * per-stage progress for the latest extraction job.
+   */
+  async getInventory(user: AuthenticatedUser, documentId: string) {
+    const document = await this.get(user, documentId);
+    const [pages, tables, images, attachments, unsupported, latestJob] = await Promise.all([
+      this.prisma.documentPage.findMany({
+        where: { documentId },
+        orderBy: [{ ordinal: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          title: true,
+          parentPageId: true,
+          ordinal: true,
+          status: true,
+          rawSource: true,
+          fidelityWarnings: true,
+          _count: { select: { blocks: true, images: true, attachments: true, tables: true } },
+        },
+      }),
+      this.prisma.documentTable.findMany({
+        where: { documentId },
+        orderBy: [{ ordinal: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          pageId: true,
+          rawSchema: true,
+          _count: { select: { rows: true, columns: true } },
+        },
+      }),
+      this.prisma.documentImage.groupBy({ by: ['status'], where: { documentId }, _count: true }),
+      this.prisma.documentAttachment.groupBy({ by: ['status'], where: { documentId }, _count: true }),
+      this.prisma.documentBlock.groupBy({
+        by: ['pageId'],
+        where: { type: 'UNSUPPORTED', page: { documentId } },
+        _count: true,
+      }),
+      this.prisma.extractionJob.findFirst({
+        where: { documentId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, status: true, startedAt: true, completedAt: true, createdAt: true },
+      }),
+    ]);
+    const stages = latestJob
+      ? await this.prisma.queueJob.groupBy({
+          by: ['type', 'status'],
+          where: { extractionJobId: latestJob.id },
+          _count: true,
+        })
+      : [];
+    const unsupportedByPage = new Map(unsupported.map((row) => [row.pageId, row._count]));
+    const object = (value: unknown): Record<string, unknown> =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const counts = (groups: Array<{ status: string; _count: number }>) =>
+      Object.fromEntries(groups.map((g) => [g.status, g._count]));
+
+    return {
+      document,
+      extractionJob: latestJob,
+      pages: pages.map((page) => {
+        const raw = object(page.rawSource);
+        const warnings = Array.isArray(page.fidelityWarnings) ? page.fidelityWarnings : [];
+        return {
+          id: page.id,
+          title: page.title,
+          parentPageId: page.parentPageId,
+          ordinal: page.ordinal,
+          status: page.status,
+          hidden: raw.isEffectivelyHidden === true || raw.isHidden === true,
+          contentType: typeof raw.contentType === 'string' ? raw.contentType : null,
+          blocks: page._count.blocks,
+          images: page._count.images,
+          attachments: page._count.attachments,
+          tables: page._count.tables,
+          unsupported: unsupportedByPage.get(page.id) ?? 0,
+          warnings,
+        };
+      }),
+      tables: tables.map((table) => {
+        const schema = object(table.rawSchema);
+        const extraction = object(schema.extraction);
+        return {
+          id: table.id,
+          name: table.name,
+          pageId: table.pageId,
+          rows: table._count.rows,
+          columns: table._count.columns,
+          status:
+            latestJob && extraction.jobId === latestJob.id && typeof extraction.status === 'string'
+              ? extraction.status
+              : 'PENDING',
+          warnings: Array.isArray(schema.warnings) ? schema.warnings : [],
+        };
+      }),
+      images: counts(images),
+      attachments: counts(attachments),
+      stages: stages.map((row) => ({ type: row.type, status: row.status, count: row._count })),
+    };
+  }
+
   async discover(user: AuthenticatedUser, documentId: string) {
     this.requireHandler('DOCUMENT_DISCOVERY');
     const document = await this.get(user, documentId);
