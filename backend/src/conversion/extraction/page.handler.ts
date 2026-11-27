@@ -182,7 +182,8 @@ export class PageHandler implements JobHandler<'PAGE_EXTRACTION'> {
           },
         });
       },
-      { timeout: 60_000 },
+      // Read committed avoids gap-lock deadlocks between pages saved at once.
+      { isolationLevel: 'ReadCommitted', timeout: 60_000 },
     );
   }
 

@@ -1,5 +1,6 @@
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { detectImageType } from '../../src/conversion/assets/file-type.js';
-import { assertSafeUrl, isPublicAddress, safeDownload } from '../../src/conversion/net/safe-fetch.js';
+import { assertSafeUrl, decodeContent, isPublicAddress, safeDownload } from '../../src/conversion/net/safe-fetch.js';
 
 describe('download safety', () => {
   it.each([
@@ -33,5 +34,24 @@ describe('detectImageType', () => {
     expect(detectImageType(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]))?.mimeType).toBe('image/png');
     expect(detectImageType(Buffer.from('<?xml version="1.0"?>\n<svg xmlns="x">'))?.extension).toBe('svg');
     expect(detectImageType(Buffer.from('<html><body><svg></svg>'))).toBeUndefined();
+  });
+});
+
+describe('decodeContent', () => {
+  const html = Buffer.from('<body>text</body>');
+
+  it('unpacks gzip and brotli, and leaves plain data alone', () => {
+    expect(decodeContent(gzipSync(html), 'gzip', 100)).toEqual(html);
+    expect(decodeContent(brotliCompressSync(html), 'br', 100)).toEqual(html);
+    expect(decodeContent(html, undefined, 100)).toEqual(html);
+  });
+
+  it('limits expanded size', () => {
+    expect(() => decodeContent(gzipSync(Buffer.alloc(10_000)), 'gzip', 100)).toThrow(/limit/);
+  });
+
+  it('rejects corrupt data and unknown encodings', () => {
+    expect(() => decodeContent(gzipSync(html).subarray(0, 8), 'gzip', 100)).toThrow(/corrupt/);
+    expect(() => decodeContent(html, 'compress', 100)).toThrow(/unsupported/);
   });
 });

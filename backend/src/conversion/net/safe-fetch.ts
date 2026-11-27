@@ -3,6 +3,7 @@ import type { LookupAddress, LookupOptions } from 'node:dns';
 import { request } from 'node:https';
 import type { IncomingMessage } from 'node:http';
 import { BlockList, isIP } from 'node:net';
+import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 import { CodaError, codaErrorForStatus } from '../coda/errors.js';
 import { parseRetryAfter, withRetry } from '../coda/retry.js';
 import type { RetryOptions } from '../coda/retry.js';
@@ -65,6 +66,37 @@ function publicLookup(
   });
 }
 
+/**
+ * Reverses Content-Encoding. The size limit also applies to the decoded data,
+ * so a small compressed file cannot expand without bound.
+ */
+export function decodeContent(data: Buffer, encoding: string | undefined, maxBytes: number): Buffer {
+  const names = (encoding ?? '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter((name) => name !== '' && name !== 'identity');
+  let result = data;
+  for (const name of names.reverse()) {
+    const decode =
+      name === 'gzip' || name === 'x-gzip' ? gunzipSync
+      : name === 'br' ? brotliDecompressSync
+      : name === 'deflate' ? inflateSync
+      : undefined;
+    if (!decode) {
+      throw new CodaError('BAD_RESPONSE', 'A download used an unsupported content encoding.');
+    }
+    try {
+      result = decode(result, { maxOutputLength: maxBytes });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') {
+        throw new CodaError('DISALLOWED_OPERATION', `A file is larger than the ${maxBytes} byte limit.`);
+      }
+      throw new CodaError('UNAVAILABLE', 'A compressed download was incomplete or corrupt.', { retryable: true });
+    }
+  }
+  return result;
+}
+
 export interface DownloadOptions {
   maxBytes: number;
   timeoutMs?: number;
@@ -124,7 +156,9 @@ async function downloadOnce(start: URL, options: DownloadOptions): Promise<Downl
       if (!response.complete) {
         throw new CodaError('UNAVAILABLE', 'A download ended early.', { retryable: true });
       }
-      return { data: Buffer.concat(chunks), contentType: response.headers['content-type'] };
+      // Storage may send a stored encoding even when none was requested.
+      const data = decodeContent(Buffer.concat(chunks), response.headers['content-encoding'], options.maxBytes);
+      return { data, contentType: response.headers['content-type'] };
     }
     throw new CodaError('DISALLOWED_OPERATION', 'A download redirected too many times.');
   } catch (error) {

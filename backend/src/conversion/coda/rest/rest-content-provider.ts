@@ -43,6 +43,20 @@ async function collect<T>(items: AsyncIterable<T>): Promise<T[]> {
   return all;
 }
 
+/** Rejects anything that is not readable HTML, so it is never stored as content. */
+function readHtml(data: Buffer): string {
+  let text: string | undefined;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    text = undefined;
+  }
+  if (text === undefined || text.includes('\u0000') || (text.trim() !== '' && !text.trimStart().startsWith('<'))) {
+    throw new CodaError('BAD_RESPONSE', 'The downloaded page export is not readable HTML.', { retryable: true });
+  }
+  return text;
+}
+
 export class RestContentProvider implements CodaContentProvider {
   readonly provider = 'REST' as const;
 
@@ -148,7 +162,7 @@ export class RestContentProvider implements CodaContentProvider {
           maxBytes: MAX_EXPORT_BYTES,
           signal,
         });
-        return file.data.toString('utf8');
+        return readHtml(file.data);
       }
     }
     throw new CodaError('UNAVAILABLE', 'The page export did not finish in time.', { retryable: true });
