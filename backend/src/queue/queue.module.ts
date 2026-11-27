@@ -8,6 +8,6 @@ import { DatabaseQueueService } from './database-queue.service.js';
 @Module({
   imports: [PrismaModule, StorageModule],
   providers: [DatabaseQueueService, BullMqQueueTransport, FileCleanupHandler],
-  exports: [DatabaseQueueService],
+  exports: [DatabaseQueueService, BullMqQueueTransport, FileCleanupHandler],
 })
 export class QueueModule {}
