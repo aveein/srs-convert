@@ -4,7 +4,12 @@
 
 - Phase 1 foundation: Next.js and NestJS TypeScript workspaces.
 - Prisma schema, initial MySQL migration, and automatic Compose migration step.
-- Verified initial migration against a clean MySQL container through Compose.
+- Phase 2: local storage with traversal/symlink protection, atomic writes, and
+  persistent filesystem paths.
+- Verified the initial migration against a clean MySQL 8.4 database
+  (`coda_pdf_a`).
+- AES-256-GCM credential encryption and a database-backed CredentialProvider
+  are registered globally for the API and worker applications.
 - API liveness/readiness endpoints and Swagger documentation.
 - API and worker Nest application registration for the conversion module.
 - Shared storage, job, document, Coda, and export contracts plus test fakes.
@@ -14,25 +19,27 @@
 
 ## Current implementation status
 
-Step 0 contracts and schema are in place. The application does not yet
-authenticate users, connect to Coda, import or extract documents, process
-background jobs, or generate/validate PDFs. No document content is claimed to
-be processed.
+Step 0 and Phase 2 are complete. Credential encryption and saved-connection
+lookup are available to backend code, but user authentication and connection
+management endpoints are not implemented. The application does not yet connect
+to Coda, import or extract documents, process background jobs, or
+generate/validate PDFs. No document content is claimed to be processed.
 
 ## Remaining work
 
-- Phase 2: local storage service, credential encryption, auth, and secure
-  downloads.
-- Phase 3: durable database-backed queue, job leases/retries, and worker
-  processing.
+- Phase 3: durable database-backed queue, job leases/retries, recovery,
+ cancellation, cleanup, and worker processing.
+- API layer: authentication/authorization, Coda connection management, rate
+ limiting, secure downloads, and the Section 13 endpoints.
 - Phase 4: official Coda API integration, discovery, manifests, and extraction.
 - Phase 5: structured HTML rendering and validated PDF generation.
-- Phase 6: import, inventory, progress, and export user workflows.
+- Phase 6: dashboard, connections, import, inventory, progress, and export
+ workflows.
 - Phase 7: integration/end-to-end testing and production hardening.
 
 ## Known limitations
 
-- Authentication, Coda connections, and credential encryption are not present.
+- Authentication and Coda connection management are not present.
 - The worker application is a bootstrap only; queue processing is pending.
 - PDF generation and content completeness validation are pending.
 - REST/MCP behavior and the provider comparison remain NOT VERIFIED against a
@@ -42,9 +49,9 @@ be processed.
 
 ## Failed tests
 
-None in final Step 0 verification.
+No unresolved failures in Phase 2 verification.
 
 ## Next development steps
 
-Apply and verify the migration with MySQL, implement local storage and
-credential encryption, then add the durable queue before Coda integration.
+Implement the MySQL-backed queue and worker, then build the API layer before
+starting the frontend workflows.

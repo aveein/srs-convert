@@ -4,9 +4,15 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { CredentialsModule } from './security/credentials.module.js';
 
 @Module({
-  imports: [PrismaModule, StorageModule, ConversionModule.register()],
+  imports: [
+    PrismaModule,
+    StorageModule,
+    CredentialsModule,
+    ConversionModule.register(),
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

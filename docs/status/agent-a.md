@@ -15,6 +15,43 @@ STEP 0 COMPLETE
 - `.env` is absent, `storage/.gitkeep` is preserved, and `.env`/storage outputs
   are covered by `.gitignore`.
 
+## Phase 2 — complete
+
+- Implemented `LocalStorageService` with key validation, symlink rejection,
+  exclusive temporary files, atomic publish, and storage operations.
+- Added AES-256-GCM credential encryption and a database-backed
+  `CredentialProvider`; both storage and credential tokens are exported from
+  global modules imported by the API and worker.
+- Verified migration on a fresh MySQL 8.4 database named `coda_pdf_a`.
+  Compose project: `agent-a-phase2`; MySQL host port: `13306`. API and frontend
+  services were not started.
+- Verified an encrypted saved-credential round trip through that MySQL
+  database. Coda connectivity itself remains **NOT VERIFIED**.
+- Final checks passed: `npm run build`, `tsc --noEmit -p backend/tsconfig.json`,
+  `npm test` (12 unit tests and 1 e2e test), `npm run lint`, Compose config,
+  Prisma validation, and migration status.
+
+## Agent B requests checked after Phase 2
+
+At session start `docs/status/agent-b.md` did not exist. It became available
+later in the session; the five requests there are handled as follows:
+
+1. **Done — type check.** Removed the unavailable `supertest/types` import and
+   used the framework's non-generic `INestApplication` type.
+2. **Done — CredentialProvider.** Added and exported `CREDENTIAL_PROVIDER`
+   from a global `CredentialsModule` imported by API and worker. Saved
+   credentials are owner/type/status-checked and decrypted with AES-256-GCM;
+   unavailable saved connections fail explicitly.
+3. **Done — StorageService.** `StorageModule` is global, exports
+   `STORAGE_SERVICE`, and is imported by both applications.
+4. **Done — handler registry handoff confirmed.** The existing
+   `JOB_HANDLER_REGISTRY` contract is the worker handoff. Agent B's
+   `ConversionModule.register()` should provide and export it; Agent A's Phase 3
+   worker will inject it.
+5. **Done — endpoint configuration.** Added HTTPS defaults for
+   `CODA_API_URL` and `CODA_MCP_URL` to `.env.example` and the backend/worker
+   Compose environments.
+
 ## Agent B draft contract/schema review
 
 Read `docs/coda-capabilities.md` in full before finishing Step 0. No

@@ -50,9 +50,9 @@ docker compose up --build
 ```
 
 The frontend is exposed on port 3000, the API on port 3001, and MySQL on port
-3306. The backend applies checked-in Prisma migrations before starting. MySQL
-data is kept in a named volume and the application storage mount persists files
-under `./storage`. Redis is optional and available with
+3306. The default database is `coda_pdf_a`. The backend applies checked-in
+Prisma migrations before starting. MySQL data is kept in a named volume, and
+files persist under `./storage`. Redis is optional and available with
 `docker compose --profile redis up --build`.
 
 ## Current scope
